@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ОБОЖАЮ ТЕБЯ</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: none;
+  }
+  #wrap {
+    position: relative;
+    line-height: 0;
+    filter: saturate(1.12) contrast(1.06);
+  }
+  canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: -moz-crisp-edges;
+    image-rendering: crisp-edges;
+    background: #050208;
+  }
+  #wrap::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center,
+                rgba(0,0,0,0) 52%,
+                rgba(0,0,0,0.30) 78%,
+                rgba(0,0,0,0.62) 100%);
+  }
+  #wrap::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0,0,0,0)    0px,
+      rgba(0,0,0,0)    2px,
+      rgba(0,0,0,0.34) 3px,
+      rgba(0,0,0,0.34) 4px
+    );
+  }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c"></canvas></div>
+<script>
+(function () {
+  'use strict';
+
+  /* ======================= БАЗА ======================= */
+  const W = 320, H = 240;
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  canvas.width = W;
+  canvas.height = H;
+
+  function fit() {
+    const s = Math.max(1, Math.floor(Math.min(window.innerWidth / W, window.innerHeight / H)));
+    canvas.style.width  = (W * s) + 'px';
+    canvas.style.height = (H * s) + 'px';
+  }
+  window.addEventListener('resize', fit);
+  fit();
+
+  /* ======================= КОНСТАНТЫ ======================= */
+  const CX = 160, CY = 96, R = 58;
+
+  const CHARS = ['✿','❀','✾','❁','❃','✽','❋','✤','✻','❂'];
+  const PINKS = ['#ff2e63','#ff5c8a','#c9184a','#ff85a1',
+                 '#e0215a','#ff9ebb','#d90429','#ffb3c6'];
+  const N = 420;
+
+  const FONT_SMALL = 'bold 9px "Courier New", Courier, monospace';
+  const FONT_BIG   = 'bold 17px "Courier New", Courier, monospace';
+
+  /* ======================= УТИЛИТЫ ======================= */
+  const clamp = (v, a, b) => (v < a ? a : (v > b ? b : v));
+  const easeInOutCubic = x => x < 0.5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3) / 2;
+  const easeOutBack = x => {
+    const c1 = 1.70158, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  };
+  const smoothstep = (a, b, x) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  function hex2rgb(h) {
+    h = h.slice(1);
+    return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)];
+  }
+  const PINKS_RGB = PINKS.map(hex2rgb);
+  const WHITE = [255, 255, 255];
+  const mixc = (a, b, t) => [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t
+  ];
+  const rgb = c => 'rgb(' + (c[0]|0) + ',' + (c[1]|0) + ',' + (c[2]|0) + ')';
+
+  /* ======================= ТАЙМЛАЙН ======================= */
+  const TL = {
+    convStart:   900,
+    convEnd:     4700,
+    flash:       4650,
+    textStart:   5300,
+    charDelay:   110,
+    fadeOut:     9800,
+    fadeOutDur:  1400,
+    reset:       11300
+  };
+
+  /* ======================= ФОРМА РОЗЫ ======================= */
+  function petal(a) {
+    return 0.60 + 0.40 * Math.pow(Math.abs(Math.cos(a * 2.5)), 0.55);
+  }
+  const targets = [];
+  for (let i = 0; i < N; i++) {
+    const a  = Math.random() * Math.PI * 2;
+    const rr = R * Math.pow(Math.random(), 0.55) * petal(a);
+    targets.push({
+      x: CX + Math.cos(a) * rr,
+      y: CY + Math.sin(a) * rr * 0.86
+    });
+  }
+
+  /* ======================= ЧАСТИЦЫ РОЗЫ ======================= */
+  const parts = [];
+  for (let i = 0; i < N; i++) {
+    let sx = -1, sy = -1;
+    for (let k = 0; k < 80; k++) {
+      const x = Math.random() * W;
+      const y = Math.random() * H;
+      if (Math.hypot(x - CX, y - CY) > 70) { sx = x; sy = y; break; }
+    }
+    if (sx < 0) { sx = Math.random() * W; sy = Math.random() * H; }
+
+    const dx = sx - CX, dy = sy - CY;
+    const sa = Math.atan2(dy, dx);
+    const sr = Math.hypot(dx, dy);
+
+    const tg = targets[i];
+    const tdx = tg.x - CX, tdy = tg.y - CY;
+    const ta = Math.atan2(tdy, tdx);
+    const tr = Math.hypot(tdx, tdy);
+
+    let da = ta - sa;
+    while (da >  Math.PI) da -= Math.PI * 2;
+    while (da < -Math.PI) da += Math.PI * 2;
+
+    parts.push({
+      sa, sr, da, tr,
+      spin:  Math.PI * 2 * (1 + (Math.random() < 0.45 ? 1 : 0)),
+      delay: Math.random() * 700,
+      dur:   2100 + Math.random() * 1000,
+      ch:    CHARS[(Math.random() * CHARS.length) | 0],
+      col:   PINKS_RGB[(Math.random() * PINKS_RGB.length) | 0],
+      ph:    Math.random() * Math.PI * 2,
+      ph2:   Math.random() * Math.PI * 2,
+      appear: Math.random() * 500
+    });
+  }
+
+  /* ======================= ЗВЁЗДЫ ======================= */
+  const stars = [];
+  for (let i = 0; i < 90; i++) {
+    stars.push({
+      x:  Math.random() * W,
+      y:  Math.random() * H,
+      ph: Math.random() * Math.PI * 2,
+      sp: 0.0008 + Math.random() * 0.0026,
+      ch: Math.random() < 0.55 ? '·' : '*'
+    });
+  }
+
+  /* ======================= ДИЗЕРИНГ ======================= */
+  const dCanvas = document.createElement('canvas');
+  dCanvas.width = 2; dCanvas.height = 2;
+  const dctx = dCanvas.getContext('2d');
+  dctx.fillStyle = 'rgba(255,255,255,0.055)';
+  dctx.fillRect(0, 0, 1, 1);
+  dctx.fillRect(1, 1, 1, 1);
+  const ditherPattern = ctx.createPattern(dCanvas, 'repeat');
+
+  /* ======================= ФЕЙЕРВЕРКИ ======================= */
+  const fireworks = [];
+  let fireworksTriggered = false;
+
+  function spawnFireworks() {
+    const palette = ['#ffffff', '#ffd6e8', '#ff85a1', '#ffe066', '#3ad6ff', '#ff2e63'];
+    const chars   = ['✦', '✧', '✸', '*', '·'];
+    const bursts  = 7;
+
+    for (let b = 0; b < bursts; b++) {
+      const ang  = (b / bursts) * Math.PI * 2 + Math.random() * 0.7;
+      const dist = 55 + Math.random() * 70;
+      const fx = CX + Math.cos(ang) * dist;
+      const fy = CY + Math.sin(ang) * dist * 0.8;
+
+      const delay = Math.random() * 380;
+      const count = 20 + ((Math.random() * 16) | 0);
+      const col   = palette[(Math.random() * palette.length) | 0];
+      const ch    = chars[(Math.random() * chars.length) | 0];
+
+      for (let i = 0; i < count; i++) {
+        const a  = (i / count) * Math.PI * 2 + Math.random() * 0.35;
+        const sp = 30 + Math.random() * 80;
+        const size = 7 + Math.random() * 5;
+        fireworks.push({
+          x: fx, y: fy,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          life: 0,
+          delay: delay + Math.random() * 150,
+          maxLife: 650 + Math.random() * 900,
+          ch: ch,
+          col: col,
+          size: size,
+          font: 'bold ' + size.toFixed(1) + 'px "Courier New", Courier, monospace'
+        });
+      }
+    }
+  }
+
+  function updateFireworks(dt) {
+    const s = dt / 1000;
+    for (let i = fireworks.length - 1; i >= 0; i--) {
+      const p = fireworks[i];
+      if (p.delay > 0) { p.delay -= dt; continue; }
+      p.life += dt;
+      if (p.life >= p.maxLife) { fireworks.splice(i, 1); continue; }
+      p.x += p.vx * s;
+      p.y += p.vy * s;
+      p.vy += 55 * s;           // гравитация
+      p.vx *= (1 - 0.6 * s);    // трение
+      p.vy *= (1 - 0.6 * s);
+    }
+  }
+
+  function drawFireworks() {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < fireworks.length; i++) {
+      const p = fireworks[i];
+      if (p.delay > 0) continue;
+      const k = 1 - p.life / p.maxLife;
+      if (k <= 0) continue;
+      ctx.globalAlpha = clamp(k, 0, 1) * (0.7 + 0.3 * Math.sin(p.life * 0.05));
+      ctx.font = p.font;
+      ctx.fillStyle = p.col;
+      ctx.fillText(p.ch, Math.round(p.x), Math.round(p.y));
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ======================= ЛЕПЕСТКИ ======================= */
+  const petals = [];
+  let petalAcc = 0;
+  const PETAL_CHARS = ['❀','✿','❁','✾','❃'];
+
+  function spawnPetal() {
+    const a = Math.random() * Math.PI * 2;
+    const r = R * (0.12 + Math.random() * 0.5);
+    const size = 8 + Math.random() * 5;
+    petals.push({
+      x: CX + Math.cos(a) * r,
+      y: CY + Math.sin(a) * r * 0.85,
+      vx: Math.cos(a) * (6 + Math.random() * 14),
+      vy: Math.sin(a) * (6 + Math.random() * 10) - 4,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 3.2,
+      life: 0,
+      maxLife: 2200 + Math.random() * 2000,
+      ch: PETAL_CHARS[(Math.random() * PETAL_CHARS.length) | 0],
+      size: size,
+      font: 'bold ' + size.toFixed(1) + 'px "Courier New", Courier, monospace',
+      sway: Math.random() * Math.PI * 2,
+      swaySp: 1.2 + Math.random() * 1.6,
+      pinkness: 0.25 + Math.random() * 0.55
+    });
+  }
+
+  function updatePetals(dt) {
+    const s = dt / 1000;
+    for (let i = petals.length - 1; i >= 0; i--) {
+      const p = petals[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) { petals.splice(i, 1); continue; }
+      p.x += p.vx * s + Math.sin(p.life * 0.002 * p.swaySp + p.sway) * 9 * s;
+      p.y += p.vy * s;
+      p.vy += 7 * s;      // лёгкое падение
+      p.rot += p.vrot * s;
+    }
+  }
+
+  function drawPetals() {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < petals.length; i++) {
+      const p = petals[i];
+      const k = p.life / p.maxLife;
+      const alpha = k < 0.12 ? (k / 0.12) : (1 - smoothstep(0.55, 1, k));
+      const col = mixc(WHITE, PINKS_RGB[1], p.pinkness * smoothstep(0.15, 0.9, k));
+
+      ctx.save();
+      ctx.translate(Math.round(p.x), Math.round(p.y));
+      ctx.rotate(p.rot);
+      ctx.globalAlpha = clamp(alpha, 0, 1) * 0.95;
+      ctx.font = p.font;
+      ctx.fillStyle = rgb(col);
+      ctx.fillText(p.ch, 0, 0);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ======================= ОТРИСОВКА ======================= */
+  function drawBackground() {
+    const g = ctx.createRadialGradient(CX, CY, 10, CX, CY, 235);
+    g.addColorStop(0,    '#1b0a22');
+    g.addColorStop(0.45, '#0e0514');
+    g.addColorStop(1,    '#050208');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawStars(t) {
+    ctx.font = 'bold 8px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#cf9bff';
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      const a = 0.08 + 0.30 * (0.5 + 0.5 * Math.sin(t * s.sp + s.ph));
+      ctx.globalAlpha = a;
+      ctx.fillText(s.ch, s.x | 0, s.y | 0);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawParticles(t) {
+    ctx.font = FONT_SMALL;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+
+      const raw = (t - TL.convStart - p.delay) / p.dur;
+      const e   = clamp(raw, 0, 1);
+      const ee  = easeInOutCubic(e);
+
+      const a = p.sa + (p.da + p.spin) * ee;
+      const r = p.sr + (p.tr - p.sr) * ee;
+
+      let x = CX + Math.cos(a) * r;
+      let y = CY + Math.sin(a) * r;
+
+      const f = 1 - ee;
+      x += Math.sin(t * 0.0009 + p.ph)  * 2.6 * f;
+      y += Math.cos(t * 0.0013 + p.ph2) * 2.6 * f;
+
+      const pulse = 1 + 0.035 * Math.sin((t - TL.convEnd) * 0.0032) * ee;
+      x = CX + (x - CX) * pulse;
+      y = CY + (y - CY) * pulse;
+
+      const appear  = clamp((t - p.appear) / 420, 0, 1);
+      const twinkle = 0.72 + 0.28 * Math.sin(t * 0.006 + p.ph);
+      const alpha   = appear * (twinkle * (1 - ee) + ee);
+
+      const wm  = smoothstep(0.68, 1.0, ee);
+      const col = mixc(p.col, WHITE, wm);
+
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = rgb(col);
+      ctx.fillText(p.ch, Math.round(x), Math.round(y));
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawFlash(t) {
+    const ft = (t - TL.flash) / 1000;
+    if (ft < 0 || ft > 1) return;
+    const a = Math.pow(1 - ft, 2.2);
+    const g = ctx.createRadialGradient(CX, CY, 0, CX, CY, 165);
+    g.addColorStop(0,    'rgba(255,255,255,' + (0.90 * a) + ')');
+    g.addColorStop(0.35, 'rgba(255,190,225,' + (0.45 * a) + ')');
+    g.addColorStop(1,    'rgba(255,110,170,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  const TEXT = 'ОБОЖАЮ ТЕБЯ!';
+
+  function drawText(t) {
+    if (t < TL.textStart) return;
+
+    ctx.font = FONT_BIG;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+
+    const cw    = ctx.measureText('М').width;
+    const total = cw * TEXT.length;
+    const x0    = Math.round((W - total) / 2);
+    const y0    = 200;
+
+    const flick = 0.88 + 0.12 * Math.sin(t * 0.017);
+
+    for (let i = 0; i < TEXT.length; i++) {
+      const ts = TL.textStart + i * TL.charDelay;
+      if (t < ts) continue;
+
+      const ch = TEXT[i];
+      if (ch === ' ') continue;
+
+      const p   = clamp((t - ts) / 240, 0, 1);
+      const eb  = easeOutBack(p);
+      const off = (1 - eb) * 10;
+
+      const px = x0 + i * cw;
+      const py = y0 + off;
+
+      ctx.globalAlpha = Math.min(1, p * 1.4) * flick;
+
+      ctx.fillStyle = '#ff2e63';
+      ctx.fillText(ch, px + 1, py + 1);
+      ctx.fillStyle = '#3ad6ff';
+      ctx.fillText(ch, px - 1, py - 1);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(ch, px, py);
+    }
+    ctx.globalAlpha = 1;
+
+    const decoStart = TL.textStart + TEXT.length * TL.charDelay;
+    if (t > decoStart) {
+      const dp = clamp((t - decoStart) / 520, 0, 1);
+      ctx.font = FONT_BIG;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.globalAlpha = dp * flick;
+      ctx.fillStyle = '#ff85a1';
+      ctx.fillText('✿', x0 - 15, y0);
+      ctx.fillText('✿', x0 + total + 15, y0);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /* ======================= ГЛАВНЫЙ ЦИКЛ ======================= */
+  let t0 = performance.now();
+  let lastNow = t0;
+
+  function frame(now) {
+    let dt = now - lastNow;
+    if (dt > 60) dt = 60;
+    lastNow = now;
+
+    let t = now - t0;
+    if (t > TL.reset) {
+      t0 = now;
+      t = 0;
+      fireworks.length = 0;
+      petals.length = 0;
+      fireworksTriggered = false;
+      petalAcc = 0;
+    }
+
+    /* запуск фейерверков в момент соединения */
+    if (!fireworksTriggered && t >= TL.convEnd) {
+      fireworksTriggered = true;
+      spawnFireworks();
+    }
+
+    /* рождение лепестков из единой розы */
+    if (t >= TL.convEnd && t < TL.fadeOut) {
+      petalAcc += dt;
+      while (petalAcc >= 65) {
+        petalAcc -= 65;
+        spawnPetal();
+      }
+    } else if (t >= TL.fadeOut) {
+      petalAcc = 0;
+    }
+
+    updateFireworks(dt);
+    updatePetals(dt);
+
+    drawBackground();
+    drawStars(t);
+    drawParticles(t);
+    drawFlash(t);
+    drawFireworks();
+    drawPetals();
+    drawText(t);
+
+    if (ditherPattern) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = ditherPattern;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    const fo = smoothstep(TL.fadeOut, TL.fadeOut + TL.fadeOutDur, t);
+    if (fo > 0) {
+      ctx.fillStyle = 'rgba(0,0,0,' + fo + ')';
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
